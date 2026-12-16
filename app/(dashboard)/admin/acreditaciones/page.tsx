@@ -76,6 +76,7 @@ export default function AdminAcreditaciones() {
   const [showGuiaModal, setShowGuiaModal] = useState(false);
   const [guiaData, setGuiaData] = useState<any[]>([]);
   const [guiaUltimoPeriodo, setGuiaUltimoPeriodo] = useState<string | null>(null);
+  const [guiaPeriodoActual, setGuiaPeriodoActual] = useState<string | null>(null);
   const [guiaSearch, setGuiaSearch] = useState('');
   const [guiaSelectedIds, setGuiaSelectedIds] = useState<Set<number>>(new Set());
   const [loadingGuia, setLoadingGuia] = useState(false);
@@ -83,10 +84,11 @@ export default function AdminAcreditaciones() {
 
   const cargarGuia = () => {
     setLoadingGuia(true);
-    api.get<ApiResponse<any[]> & { ultimo_periodo_nombre?: string | null }>('/admin/acreditaciones/revision-mes-anterior')
+    api.get<ApiResponse<any[]> & { ultimo_periodo_nombre?: string | null; periodo_actual_nombre?: string | null }>('/admin/acreditaciones/revision-mes-anterior')
       .then(res => {
         setGuiaData(res.data || []);
         setGuiaUltimoPeriodo(res.ultimo_periodo_nombre || null);
+        setGuiaPeriodoActual(res.periodo_actual_nombre || null);
       })
       .catch(err => alert('Error al cargar guía: ' + err.message))
       .finally(() => setLoadingGuia(false));
@@ -711,9 +713,8 @@ export default function AdminAcreditaciones() {
               <div>
                 <h3 className="text-lg font-black text-slate-800">📋 Guía de depósitos (Socios en Revisión)</h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  {guiaUltimoPeriodo
-                    ? <>Último período general: <strong className="text-emerald-700 capitalize">{guiaUltimoPeriodo}</strong>. Si un socio no cobró ahí, se muestra su último depósito anterior.</>
-                    : 'Muestra el último depósito registrado de cada socio en revisión.'}
+                  Período anterior: <strong className="text-emerald-700 capitalize">{guiaUltimoPeriodo || '-'}</strong>
+                  {guiaPeriodoActual && <> · Período actual: <strong className="text-blue-700 capitalize">{guiaPeriodoActual}</strong></>}
                 </p>
               </div>
               <button onClick={() => setShowGuiaModal(false)} className="text-slate-400 hover:text-slate-600 font-bold p-1 text-xl">×</button>
@@ -784,21 +785,22 @@ export default function AdminAcreditaciones() {
                       </th>
                       <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase">Legajo</th>
                       <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase">Socio / Saldo actual</th>
-                      <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase">Último período</th>
-                      <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase text-right">Último monto</th>
+                      <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase text-right capitalize">{guiaUltimoPeriodo || 'Mes anterior'}</th>
+                      <th className="px-3 py-3 font-bold text-blue-600 text-xs uppercase text-right capitalize">{guiaPeriodoActual || 'Mes actual'}</th>
                       <th className="px-3 py-3 font-bold text-slate-500 text-xs uppercase text-right">Acción</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filtrados.map((d) => {
-                      const tieneMonto = Number(d.monto_total) > 0;
+                      const tieneAnterior = Number(d.monto_total) > 0;
+                      const tieneActual = Number(d.monto_actual) > 0;
                       const isSelected = guiaSelectedIds.has(d.socio_id);
                       return (
-                      <tr key={d.socio_id} className={`transition-colors ${!tieneMonto ? 'opacity-60 bg-slate-50' : isSelected ? 'bg-emerald-50/70' : 'bg-white hover:bg-slate-50'}`}>
+                      <tr key={d.socio_id} className={`transition-colors ${!tieneAnterior && !tieneActual ? 'opacity-60 bg-slate-50' : isSelected ? 'bg-emerald-50/70' : 'bg-white hover:bg-slate-50'}`}>
                         <td className="px-3 py-3 text-center">
                           <input
                             type="checkbox"
-                            disabled={!tieneMonto}
+                            disabled={!tieneAnterior}
                             checked={isSelected}
                             onChange={() => toggleGuiaSocio(d.socio_id)}
                             className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:opacity-30"
@@ -809,29 +811,32 @@ export default function AdminAcreditaciones() {
                           <div className="font-bold text-slate-800">{d.nombre} {d.apellido}</div>
                           <div className="text-[11px] text-slate-500">Saldo actual: <strong className="text-slate-700">{formatMoney(Number(d.saldo_disponible || 0))}</strong></div>
                         </td>
-                        <td className="px-3 py-3">
-                          {tieneMonto ? (
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          {tieneAnterior ? (
                             <div>
-                              <span className={`text-[11px] font-bold px-2 py-0.5 rounded-full border capitalize ${
-                                d.es_ultimo_periodo
-                                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                                  : 'bg-amber-50 text-amber-700 border-amber-200'
-                              }`}>
-                                {d.periodo_nombre}
-                              </span>
-                              {d.ultima_fecha && (
-                                <div className="text-[10px] text-slate-400 mt-0.5">{formatDateTime(d.ultima_fecha)}</div>
-                              )}
+                              <div className="font-black text-emerald-600">{formatMoney(Number(d.monto_total))}</div>
+                              <div className="text-[10px] font-bold text-slate-500">
+                                {d.cantidad_anterior} {d.cantidad_anterior === 1 ? 'depósito' : 'depósitos'}
+                              </div>
                             </div>
                           ) : (
-                            <span className="text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full uppercase font-bold">Sin depósitos</span>
+                            <span className="text-[10px] bg-slate-200 text-slate-500 px-2 py-0.5 rounded-full uppercase font-bold">$0</span>
                           )}
                         </td>
-                        <td className="px-3 py-3 font-black text-emerald-600 text-right whitespace-nowrap">
-                          {formatMoney(Number(d.monto_total || 0))}
+                        <td className="px-3 py-3 text-right whitespace-nowrap">
+                          {tieneActual ? (
+                            <div>
+                              <div className="font-black text-blue-600">{formatMoney(Number(d.monto_actual))}</div>
+                              <div className="text-[10px] font-bold text-blue-500">
+                                {d.cantidad_actual} {d.cantidad_actual === 1 ? 'depósito' : 'depósitos'}
+                              </div>
+                            </div>
+                          ) : (
+                            <span className="text-xs text-slate-300 font-bold">—</span>
+                          )}
                         </td>
                         <td className="px-3 py-3 text-right">
-                          {tieneMonto && (
+                          {tieneAnterior && (
                             <button
                               onClick={() => acreditarDesdeGuia([d])}
                               disabled={procesandoGuia}
