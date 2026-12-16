@@ -1,4 +1,4 @@
-const CACHE_NAME = 'soem-pwa-cache-v24';
+const CACHE_NAME = 'soem-pwa-cache-v26';
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
